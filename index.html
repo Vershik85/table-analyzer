@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Анализ таблицы — объекты и суммы</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 2rem;
+      background: #f5f5f5;
+      color: #222;
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 1.5rem;
+      color: #333;
+    }
+    .upload-zone {
+      border: 2px dashed #aaa;
+      border-radius: 12px;
+      padding: 2rem;
+      text-align: center;
+      background: #fff;
+      margin-bottom: 1.5rem;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: #4a90d9;
+      background: #f0f7ff;
+    }
+    .upload-zone input { display: none; }
+    .upload-zone p { margin: 0; color: #666; }
+    .table-wrap {
+      background: #fff;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.06);
+      margin-bottom: 1rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      padding: 0.85rem 1.1rem;
+      text-align: left;
+      border: 1px solid #e0e6ed;
+    }
+    thead th {
+      background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.95rem;
+      text-shadow: 0 1px 1px rgba(0,0,0,0.15);
+      border-color: #1e40af;
+    }
+    tbody tr:nth-child(even) { background: #eff6ff; }
+    tbody tr:nth-child(odd)  { background: #fff; }
+    tr:last-child td { border-bottom: 1px solid #e0e6ed; }
+    tbody tr:hover td { background: #dbeafe; }
+    td { font-weight: 500; color: #1e293b; }
+    .filter-row th {
+      background: linear-gradient(180deg, #93c5fd 0%, #60a5fa 100%);
+      color: #1e3a8a;
+      padding: 0.5rem;
+      vertical-align: middle;
+      border-color: #3b82f6;
+    }
+    .filter-row input,
+    .filter-row select {
+      width: 100%;
+      padding: 0.45rem 0.6rem;
+      border: 2px solid #3b82f6;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      background: #fff;
+    }
+    .filter-row input:focus,
+    .filter-row select:focus {
+      outline: none;
+      border-color: #1d4ed8;
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.35);
+    }
+    .filter-row input::placeholder { color: #999; }
+    .sum { text-align: right; font-variant-numeric: tabular-nums; }
+    .average-bar {
+      background: linear-gradient(135deg, #059669 0%, #047857 100%);
+      color: #fff;
+      padding: 1rem 1.35rem;
+      border-radius: 14px;
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 4px 14px rgba(5,150,105,0.4);
+    }
+    .average-bar span { opacity: 0.95; font-weight: 400; }
+    .empty-msg { color: #888; padding: 2rem; text-align: center; }
+    .filter-info { font-size: 0.85rem; color: rgba(255,255,255,0.9); margin-top: 0.5rem; }
+    .top-filter-bar {
+      display: none;
+      margin-bottom: 0.75rem;
+      background: #fff;
+      padding: 0.6rem 0.75rem;
+      border-radius: 10px;
+      box-shadow: 0 2px 6px rgba(15,23,42,0.08);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .top-filter-cell {
+      flex: 1 1 120px;
+      min-width: 0;
+    }
+    .top-filter-label {
+      font-size: 0.75rem;
+      color: #6b7280;
+      margin-bottom: 0.1rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .top-filter-cell input,
+    .top-filter-cell select {
+      width: 100%;
+      padding: 0.45rem 0.6rem;
+      border: 2px solid #3b82f6;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      background: #fff;
+    }
+    .top-filter-cell input:focus,
+    .top-filter-cell select:focus {
+      outline: none;
+      border-color: #1d4ed8;
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.35);
+    }
+
+    .multi-select {
+      position: relative;
+      width: 100%;
+    }
+    .multi-select-toggle {
+      width: 100%;
+      padding: 0.45rem 0.6rem;
+      border: 2px solid #3b82f6;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      background: #fff;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .multi-select-toggle:focus {
+      outline: none;
+      border-color: #1d4ed8;
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.35);
+    }
+    .multi-select-dropdown {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      background: #fff;
+      border: 1px solid #93c5fd;
+      border-radius: 8px;
+      box-shadow: 0 8px 16px rgba(15,23,42,0.18);
+      max-height: 220px;
+      overflow-y: auto;
+      padding: 0.35rem 0.35rem 0.45rem;
+      display: none;
+      z-index: 20;
+    }
+    .multi-select.open .multi-select-dropdown {
+      display: block;
+    }
+    .multi-select-option {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.2rem 0.15rem;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .multi-select-option input {
+      flex: 0 0 auto;
+    }
+    .multi-select-option span {
+      flex: 1 1 auto;
+    }
+    .analysis-panel {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      color: #e2e8f0;
+      border-radius: 16px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+    }
+    .analysis-panel h2 {
+      margin: 0 0 1rem 0;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .analysis-section { margin-bottom: 1.25rem; }
+    .analysis-section:last-child { margin-bottom: 0; }
+    .analysis-section h3 {
+      margin: 0 0 0.5rem 0;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #94a3b8;
+    }
+    .analysis-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    .analysis-table th,
+    .analysis-table td {
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      border: 1px solid #334155;
+    }
+    .analysis-table th {
+      background: #334155;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+    .analysis-table tr:nth-child(even) td { background: rgba(51,65,85,0.4); }
+    .analysis-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .analysis-total { font-size: 1rem; margin-bottom: 1rem; color: #86efac; font-weight: 600; }
+    .analysis-toggle {
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      margin-bottom: 0.75rem;
+    }
+    .analysis-toggle input {
+      accent-color: #22c55e;
+    }
+  </style>
+</head>
+<body>
+  <h1>Таблица объектов и сумм</h1>
+
+  <div id="topFiltersMain" class="top-filter-bar"></div>
+
+  <div class="analysis-panel" id="analysisPanel" style="display: none;">
+    <h2>Анализ</h2>
+    <div class="analysis-total" id="analysisTotal">Средняя сумма общая: —</div>
+    <div class="analysis-section">
+      <label class="analysis-toggle">
+        <input type="checkbox" id="excludeCenters">
+        Исключить областные центры из анализа
+      </label>
+    </div>
+    <div class="analysis-section">
+      <h3>По областям</h3>
+      <div id="analysisByRegionWrap">
+        <table class="analysis-table" id="analysisByRegion">
+          <thead><tr><th>Область</th><th class="num">Средняя</th><th class="num">Медиана</th></tr></thead>
+          <tbody id="analysisByRegionBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="analysis-section" id="analysisChartsSection" style="display: none;">
+      <h3>Графики по областям</h3>
+      <div style="background:#020617;border-radius:12px;padding:0.75rem 0.75rem 1rem;margin-bottom:0.75rem;">
+        <canvas id="regionChart" height="220"></canvas>
+      </div>
+      <div style="background:#020617;border-radius:12px;padding:0.75rem 0.75rem 1rem;">
+        <canvas id="regionLineChart" height="220"></canvas>
+      </div>
+    </div>
+    <div class="analysis-section">
+      <h3>Топ-10 самых дорогих</h3>
+      <table class="analysis-table" id="analysisTopExpensive">
+        <thead><tr><th>№</th><th>Объект</th><th class="num">Сумма</th></tr></thead>
+        <tbody id="analysisTopExpensiveBody"></tbody>
+      </table>
+    </div>
+    <div class="analysis-section">
+      <h3>Топ-10 самых дешёвых</h3>
+      <table class="analysis-table" id="analysisTopCheap">
+        <thead><tr><th>№</th><th>Объект</th><th class="num">Сумма</th></tr></thead>
+        <tbody id="analysisTopCheapBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="average-bar" id="averageBar" style="display: none;">
+    <span>Средняя сумма:</span> <strong id="averageValue">—</strong>
+    <div class="filter-info" id="filterInfo"></div>
+  </div>
+
+  <div id="topFilters" class="top-filter-bar"></div>
+
+  <label class="upload-zone" id="uploadZone">
+    <input type="file" id="fileInput" accept=".xlsx,.xls">
+    <p>Перетащите сюда Excel-файл или нажмите для выбора</p>
+  </label>
+
+  <div class="table-wrap" id="tableWrap">
+    <div class="empty-msg" id="emptyMsg">Загрузите файл Excel (.xlsx) с колонками «Объект» и «Сумма»</div>
+    <table id="dataTable" style="display: none;">
+      <thead id="tableHead"></thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const uploadZone = document.getElementById('uploadZone');
+    const tableWrap = document.getElementById('tableWrap');
+    const emptyMsg = document.getElementById('emptyMsg');
+    const dataTable = document.getElementById('dataTable');
+    const tableHead = document.getElementById('tableHead');
+    const tableBody = document.getElementById('tableBody');
+    const averageBar = document.getElementById('averageBar');
+    const averageValue = document.getElementById('averageValue');
+    const filterInfo = document.getElementById('filterInfo');
+    const topFiltersMain = document.getElementById('topFiltersMain');
+    const topFilters = document.getElementById('topFilters');
+    const analysisPanel = document.getElementById('analysisPanel');
+    const analysisTotal = document.getElementById('analysisTotal');
+    const analysisByRegionBody = document.getElementById('analysisByRegionBody');
+    const analysisTopExpensiveBody = document.getElementById('analysisTopExpensiveBody');
+    const analysisTopCheapBody = document.getElementById('analysisTopCheapBody');
+    const analysisChartsSection = document.getElementById('analysisChartsSection');
+    const regionChartCanvas = document.getElementById('regionChart');
+    const regionLineChartCanvas = document.getElementById('regionLineChart');
+    const excludeCentersCheckbox = document.getElementById('excludeCenters');
+
+    let tableState = null;
+    let regionChart = null;
+    let regionLineChart = null;
+
+    uploadZone.addEventListener('click', () => {
+      // Сбрасываем значение, чтобы повторный выбор того же файла сработал
+      fileInput.value = '';
+      fileInput.click();
+    });
+    uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+    uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+    uploadZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadZone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file && (file.name.endsWith('.xlsx') || file.name.endsWith('.xls'))) {
+        readFile(file);
+      }
+    });
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files[0];
+      if (file) readFile(file);
+    });
+
+    if (excludeCentersCheckbox) {
+      excludeCentersCheckbox.addEventListener('change', applyFilters);
+    }
+
+    function readFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+          renderTable(rows);
+        } catch (err) {
+          alert('Ошибка чтения файла: ' + err.message);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function renderTable(rows) {
+      if (!rows || rows.length === 0) {
+        emptyMsg.style.display = 'block';
+        dataTable.style.display = 'none';
+        averageBar.style.display = 'none';
+        analysisPanel.style.display = 'none';
+        topFilters.style.display = 'none';
+        if (topFiltersMain) topFiltersMain.style.display = 'none';
+        tableState = null;
+        return;
+      }
+
+      const headers = rows[0].map(h => String(h || '').trim() || 'Колонка');
+      const dataRows = rows.slice(1);
+      const sumCol = headers.findIndex(h => /сумма|sum|итого|amount|сум/i.test(h));
+      const objCol = headers.findIndex(h => /объект|название|имя|name|object/i.test(h));
+      const regionCol = headers.findIndex(h => /область|регион|region|area/i.test(h));
+      const cityCol = headers.findIndex(h => /город|населенн|нас\.?\s*пункт|city|town/i.test(h));
+      const sumIdx = sumCol >= 0 ? sumCol : (headers.length > 1 ? 1 : 0);
+      const objIdx = objCol >= 0 ? objCol : 0;
+      const regionIdx = regionCol >= 0 ? regionCol : -1;
+      const cityIdx = cityCol >= 0 ? cityCol : -1;
+
+      tableState = { headers, dataRows, sumIdx, objIdx, regionIdx, cityIdx };
+
+      const headerRow = '<tr><th>' + headers.map(h => escapeHtml(h)).join('</th><th>') + '</th></tr>';
+
+      const regionValues = regionIdx >= 0
+        ? Array.from(new Set(
+            dataRows.map(row => String(cellValue(row[regionIdx])).trim()).filter(Boolean)
+          )).sort((a, b) => a.localeCompare(b, 'ru'))
+        : [];
+
+      const filterControls = headers.map((_, i) => {
+        if (i === regionIdx && regionIdx >= 0) {
+          const optionsHtml = regionValues.map(name =>
+            '<label class="multi-select-option">' +
+              '<input type="checkbox" value="' + escapeHtml(name) + '">' +
+              '<span>' + escapeHtml(name) + '</span>' +
+            '</label>'
+          ).join('');
+          return ''
+            + '<div class="multi-select" data-col="' + i + '" aria-label="Фильтр по области">'
+            +   '<button type="button" class="multi-select-toggle">Все области</button>'
+            +   '<div class="multi-select-dropdown">' + optionsHtml + '</div>'
+            + '</div>';
+        }
+        return '<input type="text" data-col="' + i + '" placeholder="Фильтр..." aria-label="Фильтр по колонке">';
+      });
+
+      const filterRow = '<tr class="filter-row"><th>' + filterControls.join('</th><th>') + '</th></tr>';
+      tableHead.innerHTML = headerRow + filterRow;
+
+      tableHead.querySelectorAll('.filter-row input, .filter-row select').forEach(el => {
+        el.addEventListener('input', applyFilters);
+        el.addEventListener('change', applyFilters);
+        el.addEventListener('keyup', applyFilters);
+      });
+
+      topFilters.innerHTML = headers.map((h, i) =>
+        '<div class="top-filter-cell"><div class="top-filter-label">' + escapeHtml(h) + '</div>' + filterControls[i] + '</div>'
+      ).join('');
+      topFilters.style.display = 'flex';
+      topFilters.querySelectorAll('input, select').forEach(el => {
+        el.addEventListener('input', applyFilters);
+        el.addEventListener('change', applyFilters);
+        el.addEventListener('keyup', applyFilters);
+      });
+
+      if (topFiltersMain) {
+        topFiltersMain.innerHTML = headers.map((h, i) =>
+          '<div class="top-filter-cell"><div class="top-filter-label">' + escapeHtml(h) + '</div>' + filterControls[i] + '</div>'
+        ).join('');
+        topFiltersMain.style.display = 'flex';
+        topFiltersMain.querySelectorAll('input, select').forEach(el => {
+          el.addEventListener('input', applyFilters);
+          el.addEventListener('change', applyFilters);
+          el.addEventListener('keyup', applyFilters);
+        });
+      }
+
+      setupMultiSelects(tableHead);
+      setupMultiSelects(topFilters);
+      if (topFiltersMain) setupMultiSelects(topFiltersMain);
+
+      applyFilters();
+      emptyMsg.style.display = 'none';
+      dataTable.style.display = 'table';
+      averageBar.style.display = 'block';
+      analysisPanel.style.display = 'block';
+    }
+
+    function setupMultiSelects(container) {
+      if (!container) return;
+      container.querySelectorAll('.multi-select').forEach(root => {
+        const toggle = root.querySelector('.multi-select-toggle');
+        const dropdown = root.querySelector('.multi-select-dropdown');
+        if (!toggle || !dropdown) return;
+
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isOpen = root.classList.contains('open');
+          document.querySelectorAll('.multi-select.open').forEach(ms => {
+            if (ms !== root) ms.classList.remove('open');
+          });
+          if (!isOpen) {
+            root.classList.add('open');
+          } else {
+            root.classList.remove('open');
+          }
+        });
+
+        dropdown.addEventListener('click', (e) => {
+          e.stopPropagation();
+        });
+
+        const updateLabelAndFilter = () => {
+          const checked = Array.from(root.querySelectorAll('input[type="checkbox"]:checked'))
+            .map(cb => String(cb.value || '').trim());
+          toggle.textContent = checked.length ? checked.join(', ') : 'Все области';
+          applyFilters();
+        };
+
+        root.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+          cb.addEventListener('change', updateLabelAndFilter);
+        });
+      });
+    }
+
+    document.addEventListener('click', () => {
+      document.querySelectorAll('.multi-select.open').forEach(root => {
+        root.classList.remove('open');
+      });
+    });
+
+    function updateCharts(regionRows, overallAvg) {
+      if (!analysisChartsSection || !regionChartCanvas || !regionLineChartCanvas) return;
+
+      const hasData = regionRows && regionRows.length > 0;
+      analysisChartsSection.style.display = hasData ? 'block' : 'none';
+
+      if (!hasData) {
+        if (regionChart) {
+          regionChart.destroy();
+          regionChart = null;
+        }
+        if (regionLineChart) {
+          regionLineChart.destroy();
+          regionLineChart = null;
+        }
+        return;
+      }
+
+      const labels = regionRows.map(r => r.name);
+      const avgData = regionRows.map(r => r.avg);
+      const medData = regionRows.map(r => r.med);
+      const overallLine = labels.map(() => overallAvg);
+
+      const ctxBar = regionChartCanvas.getContext('2d');
+      const ctxLine = regionLineChartCanvas.getContext('2d');
+
+      if (!regionChart) {
+        regionChart = new Chart(ctxBar, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Средняя по области',
+                data: avgData,
+                backgroundColor: 'rgba(59, 130, 246, 0.7)',
+              },
+              {
+                label: 'Медиана по области',
+                data: medData,
+                backgroundColor: 'rgba(129, 140, 248, 0.8)',
+              },
+              {
+                type: 'line',
+                label: 'Общая средняя',
+                data: overallLine,
+                borderColor: 'rgba(34, 197, 94, 0.95)',
+                borderWidth: 2,
+                pointRadius: 0,
+                fill: false,
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              x: {
+                ticks: {
+                  color: '#e5e7eb',
+                  maxRotation: 60,
+                  minRotation: 0,
+                  autoSkip: true,
+                  maxTicksLimit: 12,
+                },
+                grid: {
+                  display: false,
+                }
+              },
+              y: {
+                ticks: {
+                  color: '#e5e7eb',
+                },
+                grid: {
+                  color: 'rgba(148, 163, 184, 0.2)',
+                },
+                beginAtZero: true,
+              }
+            },
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: {
+                  color: '#e5e7eb',
+                }
+              },
+              tooltip: {
+                callbacks: {
+                  label: function(ctx) {
+                    const v = ctx.parsed.y;
+                    if (v == null || Number.isNaN(v)) return '';
+                    return ctx.dataset.label + ': ' + formatNumber(v);
+                  }
+                }
+              }
+            }
+          }
+        });
+      } else {
+        regionChart.data.labels = labels;
+        regionChart.data.datasets[0].data = avgData;
+        regionChart.data.datasets[1].data = medData;
+        regionChart.data.datasets[2].data = overallLine;
+        regionChart.update();
+      }
+
+      if (!regionLineChart) {
+        regionLineChart = new Chart(ctxLine, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Средняя по области (линия)',
+                data: avgData,
+                borderColor: 'rgba(59, 130, 246, 0.95)',
+                backgroundColor: 'rgba(59, 130, 246, 0.15)',
+                borderWidth: 2,
+                tension: 0.25,
+                pointRadius: 2,
+                fill: true,
+              },
+              {
+                label: 'Медиана по области (линия)',
+                data: medData,
+                borderColor: 'rgba(129, 140, 248, 0.95)',
+                backgroundColor: 'rgba(129, 140, 248, 0.15)',
+                borderWidth: 2,
+                tension: 0.25,
+                pointRadius: 2,
+                fill: true,
+              },
+              {
+                label: 'Общая средняя',
+                data: overallLine,
+                borderColor: 'rgba(34, 197, 94, 0.95)',
+                borderWidth: 2,
+                tension: 0,
+                pointRadius: 0,
+                fill: false,
+                borderDash: [6, 4],
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              x: {
+                ticks: {
+                  color: '#e5e7eb',
+                  maxRotation: 60,
+                  minRotation: 0,
+                  autoSkip: true,
+                  maxTicksLimit: 12,
+                },
+                grid: {
+                  display: false,
+                }
+              },
+              y: {
+                ticks: {
+                  color: '#e5e7eb',
+                },
+                grid: {
+                  color: 'rgba(148, 163, 184, 0.2)',
+                },
+                beginAtZero: true,
+              }
+            },
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: {
+                  color: '#e5e7eb',
+                }
+              },
+              tooltip: {
+                callbacks: {
+                  label: function(ctx) {
+                    const v = ctx.parsed.y;
+                    if (v == null || Number.isNaN(v)) return '';
+                    return ctx.dataset.label + ': ' + formatNumber(v);
+                  }
+                }
+              }
+            }
+          }
+        });
+      } else {
+        regionLineChart.data.labels = labels;
+        regionLineChart.data.datasets[0].data = avgData;
+        regionLineChart.data.datasets[1].data = medData;
+        regionLineChart.data.datasets[2].data = overallLine;
+        regionLineChart.update();
+      }
+    }
+
+    function median(arr) {
+      if (!arr.length) return NaN;
+      const sorted = arr.slice().sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+
+    const OBLAST_CENTER_RULES = [
+      // Витебск — центр Витебской области
+      { region: /витеб/, city: /витеб/ },
+      // Гомель — центр Гомельской области
+      { region: /гомел|гомель/, city: /гомел|гомель/ },
+      // Брест — центр Брестской области
+      { region: /брест/, city: /брест/ },
+      // Гродно — центр Гродненской области
+      { region: /гродн/, city: /гродн/ },
+      // Могилёв — центр Могилёвской области
+      { region: /могил/, city: /могил/ },
+      // Минск сознательно НЕ добавляем, чтобы в Минской области не исключать столицу
+    ];
+
+    function isOblastCenterRow(city, region) {
+      if (!city || !region) return false;
+      const cityStr = String(city).toLowerCase();
+      const regionStr = String(region).toLowerCase();
+      return OBLAST_CENTER_RULES.some(rule => rule.region.test(regionStr) && rule.city.test(cityStr));
+    }
+
+    function applyFilters() {
+      if (!tableState) return;
+      const { headers, dataRows, sumIdx, objIdx, regionIdx, cityIdx } = tableState;
+
+      const getFilterValue = (el) => {
+        if (!el) return null;
+
+        if (el.classList && el.classList.contains('multi-select')) {
+          const vals = Array.from(el.querySelectorAll('input[type="checkbox"]:checked'))
+            .map(cb => String(cb.value || '').trim())
+            .filter(v => v);
+          if (!vals.length) return null;
+          return { multi: true, values: vals.map(v => v.toLowerCase()) };
+        }
+
+        if (el.tagName === 'SELECT' && el.multiple) {
+          const vals = Array.from(el.selectedOptions || [])
+            .map(o => String(o.value || '').trim())
+            .filter(v => v);
+          if (!vals.length) return null;
+          return { multi: true, values: vals.map(v => v.toLowerCase()) };
+        }
+
+        const val = String((el.value || '').trim());
+        if (!val) return null;
+        return { multi: false, value: val.toLowerCase() };
+      };
+
+      const filters = headers.map((_, i) => {
+        const mainEl = topFiltersMain ? topFiltersMain.querySelector('[data-col="' + i + '"]') : null;
+        const topEl = topFilters ? topFilters.querySelector('[data-col="' + i + '"]') : null;
+        const headEl = tableHead.querySelector('.filter-row [data-col="' + i + '"]');
+
+        return getFilterValue(mainEl) || getFilterValue(topEl) || getFilterValue(headEl) || null;
+      });
+
+      const filteredRows = dataRows.filter(row => {
+        return filters.every((f, col) => {
+          if (!f) return true;
+          const cell = cellValue(row[col]);
+          const cellStr = String(cell).toLowerCase();
+
+          if (regionIdx >= 0 && col === regionIdx) {
+            if (f.multi) {
+              return f.values.includes(cellStr);
+            }
+            return cellStr === f.value;
+          }
+
+          if (f.multi) {
+            return f.values.some(v => cellStr.includes(v));
+          }
+
+          return cellStr.includes(f.value);
+        });
+      });
+
+      tableBody.innerHTML = filteredRows.map(row => {
+        const cells = headers.map((_, i) => escapeHtml(cellValue(row[i])));
+        return '<tr><td>' + cells.join('</td><td>') + '</td></tr>';
+      }).join('');
+
+      const rowsWithSum = filteredRows.map(row => ({
+        obj: cellValue(row[objIdx]),
+        city: cityIdx >= 0 ? String(cellValue(row[cityIdx])).trim() || '' : '',
+        sum: parseNumber(row[sumIdx]),
+        region: regionIdx >= 0 ? String(cellValue(row[regionIdx])).trim() || '—' : '—'
+      })).filter(r => !isNaN(r.sum));
+
+      const excludeCenters = excludeCentersCheckbox && excludeCentersCheckbox.checked;
+      const rowsForAnalysis = excludeCenters
+        ? rowsWithSum.filter(r => !isOblastCenterRow(r.city, r.region))
+        : rowsWithSum;
+
+      const sums = rowsForAnalysis.map(r => r.sum);
+      const average = sums.length ? sums.reduce((a, b) => a + b, 0) / sums.length : 0;
+
+      averageValue.textContent = formatNumber(average);
+      filterInfo.textContent = 'Показано строк: ' + filteredRows.length + (dataRows.length !== filteredRows.length ? ' из ' + dataRows.length : '');
+
+      analysisTotal.textContent = 'Средняя сумма общая: ' + formatNumber(average);
+
+      let regionRows = [];
+      if (regionIdx >= 0) {
+        const byRegion = {};
+        rowsForAnalysis.forEach(r => {
+          const key = r.region || '—';
+          if (!byRegion[key]) byRegion[key] = [];
+          byRegion[key].push(r.sum);
+        });
+        regionRows = Object.entries(byRegion)
+          .map(([name, vals]) => ({ name, avg: vals.reduce((a,b)=>a+b,0)/vals.length, med: median(vals) }))
+          .sort((a, b) => b.avg - a.avg);
+        analysisByRegionBody.innerHTML = regionRows.map(r =>
+          '<tr><td>' + escapeHtml(r.name) + '</td><td class="num">' + formatNumber(r.avg) + '</td><td class="num">' + formatNumber(r.med) + '</td></tr>'
+        ).join('');
+      } else {
+        analysisByRegionBody.innerHTML = '<tr><td>—</td><td class="num">' + formatNumber(average) + '</td><td class="num">' + formatNumber(median(sums)) + '</td></tr>';
+      }
+
+      updateCharts(regionRows, average);
+
+      const bySum = rowsWithSum.slice().sort((a, b) => b.sum - a.sum);
+      const top10Exp = bySum.slice(0, 10);
+      const top10Cheap = bySum.slice(-10).reverse();
+      analysisTopExpensiveBody.innerHTML = top10Exp.length ? top10Exp.map((r, i) =>
+        '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(r.obj) + '</td><td class="num">' + formatNumber(r.sum) + '</td></tr>'
+      ).join('') : '<tr><td colspan="3">—</td></tr>';
+      analysisTopCheapBody.innerHTML = top10Cheap.length ? top10Cheap.map((r, i) =>
+        '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(r.obj) + '</td><td class="num">' + formatNumber(r.sum) + '</td></tr>'
+      ).join('') : '<tr><td colspan="3">—</td></tr>';
+    }
+
+    function cellValue(v) {
+      if (v == null) return '';
+      return typeof v === 'number' ? (Number.isInteger(v) ? v : v.toFixed(2)) : String(v);
+    }
+    function parseNumber(v) {
+      if (typeof v === 'number' && !isNaN(v)) return v;
+      if (typeof v === 'string') return parseFloat(v.replace(/\s/g, '').replace(',', '.')) || NaN;
+      return NaN;
+    }
+    function formatNumber(n) {
+      return Number.isInteger(n) ? n.toLocaleString('ru-RU') : n.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function escapeHtml(s) {
+      const div = document.createElement('div');
+      div.textContent = s;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>
